@@ -72,7 +72,8 @@
 #   9. Run the migration script(s)        – execute per-version scripts
 #  10. Set up Git                         – just before commit
 #  11. Build commit message               – shared by local and GraphQL commit paths;
-#                                           embeds the MIGRATION_MARKER trailer
+#                                           stages all changes and embeds the
+#                                           MIGRATION_MARKER trailer
 #  12. Commit migration changes (local)   – local git commit path
 #  13. Commit migration changes (GraphQL) – GraphQL API commit path
 #  14. Record commit result               – normalise commit_made output
@@ -535,6 +536,13 @@ runs:
     # present on the PR head — see the check-status step and
     # scripts/check-status.sh.  The literal marker MUST match the one
     # used by check-status.
+    #
+    # All changes are staged here for both commit paths.  The GraphQL path
+    # needs it: ghcommit-action reads `git status`, which shows a new
+    # directory with no tracked files as the directory itself, and the
+    # action then fails trying to read it as a file.  Once staged, each new
+    # file is listed on its own.  See
+    # https://github.com/planetscale/ghcommit-action/issues/129.
     - name: Build commit message
       if: >-
         steps.run-migration.outputs.migration_ran == 'true'
@@ -547,6 +555,8 @@ runs:
         MIGRATION_REPORT: ${{ steps.run-migration.outputs.report }}
         MIGRATION_MARKER: "Applied-by: frequenz-floss/gh-action-dependabot-migrate"
       run: |
+        git add -A
+
         if [ -z "$(git status --porcelain)" ]; then
           echo "No migration changes to commit."
           echo "has_changes=false" >>"$GITHUB_OUTPUT"
@@ -589,8 +599,6 @@ runs:
       env:
         COMMIT_MESSAGE: ${{ steps.build-commit-message.outputs.commit_message }}
       run: |
-        git add -A
-
         if ! git commit -s -m "$COMMIT_MESSAGE" --cleanup=verbatim; then
           echo "::error::git commit failed — migration changes were not committed."
           exit 1

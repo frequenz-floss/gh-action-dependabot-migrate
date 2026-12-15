@@ -91,6 +91,18 @@ _action_step_block() {
   assert_output --partial "\"\$MIGRATION_MARKER\""
 }
 
+@test "build commit message stages all changes for both commit paths" {
+  # ghcommit-action reads `git status`, which lists a new directory with
+  # no tracked files as the directory itself unless the files are staged.
+  run _action_step_block "Build commit message"
+  assert_success
+  assert_output --partial "git add -A"
+
+  run _action_step_block "Commit migration changes (local git)"
+  assert_success
+  refute_output --partial "git add"
+}
+
 @test "migration marker literal is consistent across steps" {
   # Both the writer (build-commit-message) and the reader (check-status)
   # MUST hold the same literal, or the self-heal detection breaks.
